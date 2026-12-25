@@ -1,0 +1,17 @@
+[package]
+name = "bose-bridge"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+description = "On-device replacement for the Bose SoundTouch cloud endpoints (radio presets)"
+publish = false
+
+# Intentionally no dependencies: the binary must stay tiny (runs on the speaker).
+[dependencies]
+
+[profile.release]
+opt-level = "z"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true

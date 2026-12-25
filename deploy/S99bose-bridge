@@ -1,0 +1,29 @@
+#!/bin/sh
+# Boot hook for bose-bridge, installed by scripts/install.sh.
+#
+# Only starts /mnt/nv/bose-bridge/run.sh if it exists, in the background,
+# so boot is never blocked. Everything else lives on /mnt/nv; delete or
+# rename /mnt/nv/bose-bridge to disable the bridge without touching rootfs.
+
+RUN=/mnt/nv/bose-bridge/run.sh
+
+case "$1" in
+    stop | status)
+        [ -f "$RUN" ] && sh "$RUN" "$1"
+        ;;
+    restart)
+        [ -f "$RUN" ] && sh "$RUN" restart
+        ;;
+    *) # start, or called without argument
+        (
+            # /mnt/nv may be mounted after this script runs; wait up to 60 s.
+            i=0
+            while [ ! -f "$RUN" ] && [ $i -lt 60 ]; do
+                sleep 1
+                i=$((i + 1))
+            done
+            [ -f "$RUN" ] && sh "$RUN" start
+        ) < /dev/null > /dev/null 2>&1 &
+        ;;
+esac
+exit 0

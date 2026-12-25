@@ -1,0 +1,345 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>bose-bridge · station browser</title>
+<style>
+:root{color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;background:radial-gradient(1200px 800px at 75% -10%,#16202e,#0b0e13);
+color:#e6edf3;font:15px/1.5 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;padding:24px}
+.wrap{max-width:1040px;margin:0 auto}
+h1{font-size:1.4rem;margin:0 0 2px}
+.sub{color:#8b98a9;margin:0 0 20px;font-size:.85rem}
+.sub code{color:#9fd1ff}
+a.home{display:inline-block;color:#8b98a9;text-decoration:none;font-size:.82rem;margin:0 0 14px}
+a.home:hover{color:#e6edf3}
+.sub a,.foot a{color:#9fd1ff;text-decoration:none}
+.sub a:hover,.foot a:hover{text-decoration:underline}
+.grid{display:grid;grid-template-columns:1.4fr 1fr;gap:18px}
+.grid>*{min-width:0}
+@media(max-width:820px){.grid{grid-template-columns:1fr}}
+.card{background:#121722;border:1px solid #223049;border-radius:14px;padding:16px 18px}
+.card h2{font-size:.8rem;text-transform:uppercase;letter-spacing:.06em;color:#8b98a9;margin:0 0 12px}
+.searchrow{display:flex;gap:8px;margin-bottom:12px}
+input[type=search]{flex:1;background:#0e1420;border:1px solid #223049;border-radius:10px;
+color:#e6edf3;padding:10px 12px;font-size:1rem}
+input[type=search]:focus{outline:none;border-color:#3b6ea5}
+button{background:#1d3350;border:1px solid #315d8f;color:#e6edf3;
+border-radius:10px;padding:10px 14px;font-size:.92rem;cursor:pointer}
+button:hover{background:#264463}
+button:disabled{opacity:.5;cursor:default}
+/* Reserve one stable line so changing the status text never reflows the list. */
+#status{min-height:1.4em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.results{max-height:60vh;overflow:auto;margin:-6px -6px 0;padding:6px}
+.station{display:flex;align-items:center;gap:12px;padding:10px;border-radius:10px;border:1px solid transparent;min-width:0}
+.station:hover{background:#0e1420}
+.station.sel{border-color:#3b6ea5;background:#13233a}
+.station .meta{flex:1;min-width:0}
+.station .name{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.station .tags{color:#8b98a9;font-size:.8rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.station .br{color:#5c6b7a;font-size:.78rem;font-variant-numeric:tabular-nums;white-space:nowrap}
+/* Always occupy the eq's space (hidden until playing) so the row never shifts. */
+.eq{display:inline-flex;visibility:hidden;align-items:flex-end;gap:2px;height:14px;width:16px;flex:none}
+.station.playing .eq{visibility:visible}
+.eq i{width:3px;height:100%;background:#56d98a;border-radius:1px;transform:scaleY(.3);
+transform-origin:bottom;animation:eqbar .9s ease-in-out infinite}
+.eq i:nth-child(2){animation-delay:.3s}
+.eq i:nth-child(3){animation-delay:.6s}
+@keyframes eqbar{0%,100%{transform:scaleY(.25)}50%{transform:scaleY(1)}}
+@keyframes eqpulse{0%,100%{opacity:.35}50%{opacity:1}}
+@media(prefers-reduced-motion:reduce){.eq i{animation-name:eqpulse;animation-duration:1.4s;transform:scaleY(.7)}}
+/* Loading spinner shown on the ▶ button while a tapped station buffers. */
+.station.loading .play{color:transparent;pointer-events:none;position:relative}
+.station.loading .play::after{content:"";position:absolute;inset:0;margin:auto;width:13px;height:13px;
+border:2px solid #9fd1ff;border-top-color:transparent;border-radius:50%;animation:spin .7s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){.station.loading .play::after{animation-duration:2.4s}}
+.iconbtn{padding:6px 10px;font-size:.85rem}
+.muted{color:#5c6b7a}
+.err{color:#f2777f}
+.chosen{background:#0e1420;border:1px solid #223049;border-radius:10px;padding:10px 12px;margin-bottom:14px;min-height:46px}
+.chosen .name{font-weight:600}
+.chosen .url{color:#9fd1ff;font-size:.8rem;word-break:break-all}
+.slots{display:grid;gap:8px}
+.slot{display:flex;align-items:center;gap:10px;background:#0e1420;border:1px solid #1c2636;
+border-radius:10px;padding:8px 10px;min-width:0}
+.slot .n{width:26px;height:26px;flex:none;display:grid;place-items:center;border-radius:7px;
+background:#1d3350;border:1px solid #315d8f;font-weight:700;font-size:.85rem}
+.slot .info{flex:1;min-width:0}
+.slot .info .sn{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.slot .info .su{color:#5c6b7a;font-size:.75rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.slot button{padding:6px 10px;font-size:.82rem}
+pre{white-space:pre-wrap;word-break:break-all;background:#0b1018;border:1px solid #1c2636;
+border-radius:10px;padding:10px;font-size:.78rem;color:#bcd;max-height:220px;overflow:auto}
+.foot{color:#5c6b7a;font-size:.78rem;margin-top:18px}
+audio{height:30px}
+</style></head>
+<body><div class="wrap">
+<a class="home" href="/">&larr; bose-bridge home</a>
+<h1>Station browser <span class="muted" id="protobadge">· prototype</span></h1>
+<p class="sub" id="sub">Search web radio, pick a station, assign it to a preset button (1–6). Front-end only —
+nothing is sent to a speaker; the <code>payload</code> panel shows what the bridge <em>would</em> receive.
+Source: <code>Radio Browser</code> (CORS-friendly). TuneIn would be proxied via the bridge in the real thing.</p>
+
+<div class="grid">
+  <div class="card">
+    <h2>Search</h2>
+    <div class="searchrow">
+      <input id="q" type="search" placeholder="e.g. P4 Kristianstad, Mix Megapol, BBC…" autofocus>
+      <button id="go">Search</button>
+    </div>
+    <div id="status" class="muted">Type a station name and hit Search.</div>
+    <div id="results" class="results"></div>
+  </div>
+
+  <div class="card">
+    <h2>Chosen station</h2>
+    <div id="chosen" class="chosen"><span class="muted">none selected</span></div>
+    <h2>Preset buttons</h2>
+    <div id="slots" class="slots"></div>
+    <div id="savemsg" class="muted" style="margin-top:8px;font-size:.82rem">&nbsp;</div>
+    <div id="payloadbox">
+      <h2 style="margin-top:16px">Payload the bridge would save</h2>
+      <pre id="payload"></pre>
+    </div>
+  </div>
+</div>
+
+<p class="foot" id="foot">Prototype for the on-speaker bose-bridge. The real version serves this page and accepts a tiny
+<code>POST /api/preset {slot,name,url}</code> that writes the preset and triggers the existing sync.</p>
+<p class="foot" id="credit">All radio stations come from <a href="https://www.radio-browser.info/" target="_blank" rel="noopener">Radio Browser &#8599;</a>.</p>
+</div>
+
+<script>
+// Radio Browser mirrors. Individual mirrors go down often, so we fail over
+// between them (with a per-request timeout below). Known-responsive ones first.
+const SERVERS = [
+  'https://de1.api.radio-browser.info',
+  'https://at1.api.radio-browser.info',
+  'https://nl1.api.radio-browser.info',
+];
+const SEARCH_TIMEOUT_MS = 7000;
+
+// Built-in defaults, shown until the bridge's live /api/presets loads (and kept in standalone mode).
+let presets = {
+  1:{name:'P1', url:'https://live1.sr.se/p1-aac-320'},
+  2:{name:'P4 Kristianstad', url:'https://live1.sr.se/p4krist-aac-320'},
+  3:{name:'Mix megapol', url:'https://live-bauerse-fm.sharp-stream.com/mixmegapol_instream_se_mp3'},
+  4:{name:'rix fm', url:'https://fm01-ice.stream.khz.se/fm01_aac'},
+  5:{name:'radio gold', url:'https://streaming.943.se/radiogold'},
+  6:{name:'nova 93.7', url:'http://playerservices.streamtheworld.com/api/livestream-redirect/NOVA_937_AAC48.aac'},
+};
+let chosen = null;
+let live = false; // becomes true when served by the bridge (real /api/presets)
+let playingUrl = null; // the station last played from this page (gets the eq icon)
+let searchAbort = null; // in-flight search, aborted when a new one starts
+let playAbort = null;   // in-flight /api/play, aborted when a new one starts
+let playPending = null; // url the user is currently starting (guards the now-playing poll)
+let pollTimer = null;   // the now-playing status poll handle
+
+const $ = s => document.querySelector(s);
+const esc = s => (s||'').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+
+async function search(q){
+  // A new search supersedes any still in flight, so hung requests can't pile up.
+  if(searchAbort) searchAbort.abort();
+  const session = new AbortController();
+  searchAbort = session;
+  const path = '/json/stations/search?limit=40&hidebroken=true&order=clickcount&reverse=true&name='
+    + encodeURIComponent(q);
+  let lastErr;
+  for(const s of SERVERS){
+    if(session.signal.aborted) throw new DOMException('superseded', 'AbortError');
+    // Per-request timeout for failover, also cancelled if this search is superseded.
+    const ctrl = new AbortController();
+    const onAbort = () => ctrl.abort();
+    session.signal.addEventListener('abort', onAbort);
+    const timer = setTimeout(() => ctrl.abort(), SEARCH_TIMEOUT_MS);
+    try{
+      const r = await fetch(s+path, {signal: ctrl.signal});
+      clearTimeout(timer); session.signal.removeEventListener('abort', onAbort);
+      if(r.ok) return await r.json();
+      lastErr = 'HTTP '+r.status;
+    }catch(e){
+      clearTimeout(timer); session.signal.removeEventListener('abort', onAbort);
+      if(session.signal.aborted) throw new DOMException('superseded', 'AbortError');
+      lastErr = e.name==='AbortError' ? ('timed out: '+s) : e.message;
+    }
+  }
+  throw new Error(lastErr || 'all servers failed');
+}
+
+function renderResults(list){
+  const el = $('#results'); el.innerHTML='';
+  if(!list.length){ $('#status').textContent='No stations found.'; return; }
+  $('#status').textContent = list.length+' station(s) — click one to choose it.';
+  for(const st of list){
+    const url = st.url_resolved || st.url;
+    const row = document.createElement('div');
+    row.className='station';
+    row.innerHTML =
+      `<div class="meta">
+         <div class="name">${esc(st.name.trim())}</div>
+         <div class="tags">${esc([st.countrycode, st.codec, (st.tags||'').split(',').slice(0,3).join(', ')].filter(Boolean).join(' · '))}</div>
+       </div>
+       <div class="br">${st.bitrate?st.bitrate+'k':''}</div>
+       <span class="eq" aria-hidden="true"><i></i><i></i><i></i></span>
+       <button class="iconbtn play">▶</button>`;
+    row.dataset.url = url;
+    if(url===playingUrl) row.classList.add('playing');
+    row.querySelector('.meta').onclick = ()=>choose(st.name.trim(), url, row);
+    row.querySelector('.play').onclick = (e)=>{ e.stopPropagation(); playStation(st.name.trim(), url); };
+    el.appendChild(row);
+  }
+}
+
+let audio;
+function preview(url){
+  if(audio){ audio.pause(); audio.remove(); }
+  audio = new Audio(url); audio.play().catch(()=>$('#status').textContent='Could not preview this stream in the browser (may be a playlist).');
+}
+
+// Reflect a station's state on its row: 'loading' (spinner on the ▶ button),
+// 'playing' (animated eq), or anything else to clear it. Only the matching row
+// is marked; every other row is cleared, so exactly one station shows a state.
+function setPlayState(url, state){
+  document.querySelectorAll('.station').forEach(r=>{
+    const mine = r.dataset.url===url;
+    r.classList.toggle('loading', mine && state==='loading');
+    r.classList.toggle('playing', mine && state==='playing');
+  });
+  if(state==='playing') playingUrl = url;
+}
+
+// After /api/play is accepted the stream still has to buffer, so keep the
+// spinner until the speaker reports the tapped station as PLAY_STATE, then swap
+// to the eq. Gives up after ~9s so the spinner can never hang.
+function waitUntilPlaying(name, url){
+  const deadline = Date.now() + 9000;
+  const settle = ()=>{ setPlayState(url,'playing'); $('#status').textContent = '▶ Playing "'+name+'" on the speaker.'; };
+  const tick = ()=>{
+    fetch('/api/now_playing').then(r=>r.json()).then(j=>{
+      if(url!==playPending) return;                 // a newer tap took over
+      if(j && j.playStatus==='PLAY_STATE' && j.streamUrl===url){ settle(); }
+      else if(Date.now() < deadline){ pollTimer = setTimeout(tick, 500); }
+      else { settle(); }                            // assume playing; don't spin forever
+    }).catch(()=>{ if(url===playPending && Date.now() < deadline) pollTimer = setTimeout(tick, 500); });
+  };
+  tick();
+}
+
+// ▶ on a result: play it on the speaker when the bridge serves this page
+// (POST /api/play -> :8090/select, nothing stored to a button). In standalone
+// prototype mode there is no speaker, so fall back to a local browser preview.
+function playStation(name, url){
+  if(!live){ preview(url); setPlayState(url,'playing'); return; }
+  // A new tap supersedes the previous request and its status poll, so nothing
+  // piles up if the speaker is briefly slow.
+  if(playAbort) playAbort.abort();
+  if(pollTimer){ clearTimeout(pollTimer); pollTimer = null; }
+  playPending = url;
+  setPlayState(url,'loading');
+  const ctrl = new AbortController();
+  playAbort = ctrl;
+  $('#status').textContent = 'Loading "'+name+'"…';
+  fetch('/api/play', {method:'POST', headers:{'Content-Type':'application/json'},
+    body: JSON.stringify({name, url}), signal: ctrl.signal})
+    .then(async r=>{
+      if(r.ok){ waitUntilPlaying(name, url); }
+      else { setPlayState(url,'idle'); const j = await r.json().catch(()=>({}));
+        $('#status').innerHTML = '<span class="err">Play failed: '+esc(j.error||('HTTP '+r.status))+'</span>'; }
+    })
+    .catch(e=>{ if(e.name==='AbortError') return; setPlayState(url,'idle');
+      $('#status').innerHTML = '<span class="err">Play failed: '+esc(e.message)+'</span>'; });
+}
+
+function choose(name, url, row){
+  chosen = {name, url};
+  document.querySelectorAll('.station').forEach(r=>r.classList.remove('sel'));
+  if(row) row.classList.add('sel');
+  $('#chosen').innerHTML = `<div class="name">${esc(name)}</div><div class="url">${esc(url)}</div>
+    <div class="muted" style="margin-top:4px">Now tap a preset button →</div>`;
+}
+
+function saveMsg(t, bad){ const el=$('#savemsg'); el.textContent=t; el.style.color = bad?'#f2777f':'#56d98a'; }
+
+async function assign(slot){
+  if(!chosen){ $('#status').textContent='Pick a station first.'; return; }
+  presets[slot] = {name:chosen.name, url:chosen.url};
+  renderSlots();
+  if(!live){ saveMsg(`Assigned to button ${slot} (prototype — not saved)`); return; }
+  saveMsg(`Saving to button ${slot}…`);
+  try{
+    const r = await fetch('/api/preset', {method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({slot, name:chosen.name, url:chosen.url})});
+    if(r.ok){ saveMsg(`Saved to button ${slot} — the speaker updates within a few seconds.`); }
+    else { const j = await r.json().catch(()=>({})); saveMsg(`Save failed: ${j.error||('HTTP '+r.status)}`, true); }
+  }catch(e){ saveMsg('Save failed: '+e.message, true); }
+}
+
+function applyChannels(ch){
+  const next = {};
+  for(const c of ch){ if(c && c.slot) next[c.slot] = {name:c.name, url:c.url}; }
+  presets = next;
+}
+
+async function loadPresets(){
+  try{
+    const r = await fetch('/api/presets');
+    const j = JSON.parse(await r.text());        // throws on HTML (standalone mode)
+    if(j && Array.isArray(j.channels)){ applyChannels(j.channels); live = true; }
+  }catch(e){ /* standalone: keep the built-in defaults, stay in prototype mode */ }
+  if(live) goLive();
+  renderSlots();
+  if(!live) saveMsg('Prototype mode — assignments are local only.');
+}
+
+// When the real bridge serves this page, drop the prototype scaffolding.
+function goLive(){
+  const badge = $('#protobadge'); if(badge) badge.remove();
+  $('#sub').innerHTML = 'Search web radio, tap ▶ to play a station on the speaker, '
+    + 'or assign it to a preset button (1–6) — saved straight to the speaker.';
+  $('#foot').textContent = 'Served by bose-bridge on the speaker. Audio never passes through the bridge; '
+    + 'it only stores the stream URL and the speaker fetches it directly.';
+  const pb = $('#payloadbox'); if(pb) pb.style.display = 'none';
+}
+
+function renderSlots(){
+  const el = $('#slots'); el.innerHTML='';
+  for(let i=1;i<=6;i++){
+    const p = presets[i];
+    const row = document.createElement('div');
+    row.className='slot';
+    row.innerHTML =
+      `<div class="n">${i}</div>
+       <div class="info">
+         <div class="sn">${p?esc(p.name):'<span class="muted">empty</span>'}</div>
+         <div class="su" title="${p?esc(p.url):''}">${p?esc(p.url):''}</div>
+       </div>
+       <button data-slot="${i}">Assign</button>`;
+    row.querySelector('button').onclick = ()=>assign(i);
+    el.appendChild(row);
+  }
+  renderPayload();
+}
+
+function renderPayload(){
+  const channels = [];
+  for(let i=1;i<=6;i++) if(presets[i]) channels.push({slot:i, name:presets[i].name, streamUrl:presets[i].url});
+  $('#payload').textContent = JSON.stringify({channels}, null, 2);
+}
+
+async function run(){
+  const q = $('#q').value.trim();
+  if(!q){ return; }
+  $('#status').textContent='Searching…'; $('#results').innerHTML='';
+  try{ renderResults(await search(q)); }
+  catch(e){ if(e.name==='AbortError') return; $('#status').innerHTML = '<span class="err">Search failed: '+esc(e.message)+'</span>'; }
+}
+
+$('#go').onclick = run;
+$('#q').addEventListener('keydown', e=>{ if(e.key==='Enter') run(); });
+loadPresets();
+</script>
+</body></html>

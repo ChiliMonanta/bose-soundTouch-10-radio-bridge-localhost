@@ -1,0 +1,16 @@
+# Keeps the SHA-pinned GitHub Actions current: Dependabot reads the version
+# comment after each pinned SHA and opens PRs that bump both the SHA and the
+# comment. (Rust deps are not tracked — the crate has none.)
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: ci
+    groups:
+      # One PR for all action bumps instead of one per action.
+      actions:
+        patterns:
+          - "*"

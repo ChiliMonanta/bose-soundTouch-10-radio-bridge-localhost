@@ -1,0 +1,39 @@
+# bose-bridge configuration
+#
+# On the speaker this file lives at /mnt/nv/bose-bridge/bose-bridge.yaml.
+# Changes are picked up automatically within ~5 seconds (except `listen`).
+
+# Address the bridge listens on. Ports 80, 8080, 8090, 8091 and 17000 are
+# used by the speaker itself.
+listen: 0.0.0.0:8181
+
+# info | debug
+log_level: info
+
+# The speaker's local web API, used to write the preset buttons.
+speaker_api: 127.0.0.1:8090
+
+# Write the presets below to the speaker at startup and when this file
+# changes. Only listed slots are touched.
+sync_presets: true
+
+# Preset buttons 1-6.
+presets:
+  - slot: 1
+    name: P1
+    url: https://live1.sr.se/p1-aac-320
+  - slot: 2
+    name: P4 Kristianstad
+    url: https://live1.sr.se/p4krist-aac-320
+  - slot: 3
+    name: Mix megapol
+    url: https://live-bauerse-fm.sharp-stream.com/mixmegapol_instream_se_mp3
+  - slot: 4
+    name: rix fm
+    url: https://fm01-ice.stream.khz.se/fm01_aac
+  - slot: 5
+    name: radio gold
+    url: https://streaming.943.se/radiogold
+  - slot: 6
+    name: nova 93.7
+    url: http://playerservices.streamtheworld.com/api/livestream-redirect/NOVA_937_AAC48.aac
