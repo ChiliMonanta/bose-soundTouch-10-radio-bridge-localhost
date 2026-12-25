@@ -1,0 +1,7 @@
+/target/
+/dist/
+*.swp
+*.tmp
+.env
+.DS_Store
+/test-results/

@@ -1,0 +1,40 @@
+{
+  // Same image as the CLI build (../Dockerfile), so dev and build never drift.
+  "name": "bose-bridge (Rust + ARMv7 cross)",
+  "build": {
+    "dockerfile": "../Dockerfile",
+    "context": ".."
+  },
+
+  // Match the Dockerfile's WORKDIR so scripts/build.sh works unchanged.
+  "workspaceMount": "source=${localWorkspaceFolder},target=/src,type=bind",
+  "workspaceFolder": "/src",
+
+  // Same cache volume as `docker run -v bose-bridge-cache:/cache`; keeps
+  // target/ off the (slow on Windows) bind mount.
+  "mounts": [
+    "source=bose-bridge-cache,target=/cache,type=volume"
+  ],
+
+  "forwardPorts": [8181],
+  "portsAttributes": {
+    "8181": { "label": "bose-bridge" }
+  },
+
+  "customizations": {
+    "vscode": {
+      "extensions": [
+        "rust-lang.rust-analyzer",
+        "tamasfe.even-better-toml",
+        "redhat.vscode-yaml"
+      ],
+      "settings": {
+        "rust-analyzer.check.command": "clippy",
+        "editor.formatOnSave": true,
+        "[rust]": { "editor.defaultFormatter": "rust-lang.rust-analyzer" }
+      }
+    }
+  },
+
+  "postCreateCommand": "rustc --version && cargo --version && qemu-arm --version | head -1"
+}
